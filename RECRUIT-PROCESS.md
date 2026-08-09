@@ -5,9 +5,11 @@ The end-to-end, vendor-agnostic recruitment process lives in
 partner list → TDE research → fit gate → strategy → drip campaign → voice agent
 → three question blocks → automation export → QC agents → dashboard.
 
-**This repo is Stage 6's optional custom landing page.** When a campaign wants
-each partner to land on a page personalized to *their* business, this engine
-provides it:
+DRiX-Recruit now has a **built-in, vendor-neutral landing-page engine**
+(`POST /api/recruit-pages` → `/p/<slug>`), so the generic process runs entirely
+in that one app. **This repo remains the Rain-branded implementation** of Stage
+6 — richer visuals (Sora type, hero imagery, og:image preview cards) for
+Rain Networks campaigns specifically:
 
 - one pre-generated page per partner at a unique slug (`/p/<slug>`)
 - a personalized `og:image` preview card (`/p/og/<slug>.png`) so the link
@@ -25,11 +27,11 @@ provides it:
    email_subject,email_body` — name, subject, and body each in their own
    column, ready for mail merge).
 3. Hand each partner's `url` to the DRiX campaign build:
-   `POST /api/recruit-campaign` with `landing_pages: { <run_id>: <url> }`.
-   The drip then links to the page, and DRiX's **personalization QC agent
-   verifies every emailed link matches the assigned URL
-   character-for-character** — a wrong slug (someone else's page) fails QC and
-   never ships.
+   `POST /api/recruit-campaign` with `landing_pages: { <run_id>: <url> }` —
+   this **overrides** DRiX's built-in page for that partner. DRiX's
+   personalization QC agent then verifies every emailed link matches the
+   assigned URL character-for-character — a wrong slug (someone else's page)
+   fails QC and never ships.
 4. Page-level engagement (views, CTA clicks, leads) stays visible at
    `GET /admin/stats`; campaign-level state (funnel, QC, scores) lives on the
    DRiX `/dashboard`.
