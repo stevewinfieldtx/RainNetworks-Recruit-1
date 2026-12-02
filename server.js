@@ -180,6 +180,32 @@ app.get('/admin/generate/status', (req, res) => {
   res.json({ ...summary, revisit_list: results.filter(r => r.status !== 'built').map(r => r.domain || r.company) });
 });
 
+// Read-only: each real partner page's own text (headline/copy, HTML-stripped),
+// so the drip campaign can be grounded in what the page already says instead
+// of independently re-derived facts that could diverge from it.
+function pageText(html) {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 12000);
+}
+app.get('/admin/partner-page-text', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    const all = await db.getAllPages();
+    // Real partner page = has a domain and isn't a generic solution/WCA page.
+    // Not every partner row has the _recruit flag (older pipeline runs didn't
+    // set it), so exclude by what it ISN'T rather than require a flag that
+    // isn't consistently present across the historical dataset.
+    const partners = all.filter(r => r.domain && !(r.content && (r.content._solution || r.content._wca)));
+    res.json(partners.map(r => ({ company: r.company, domain: r.domain, slug: r.slug, text: pageText(r.html) })));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // --- Simple env-guarded reporting ------------------------------------------
 app.get('/admin/stats', async (req, res) => {
   const key = process.env.RAINPARTNERS_ADMIN_KEY;

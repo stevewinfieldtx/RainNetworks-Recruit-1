@@ -21,15 +21,27 @@ const PUB = (process.env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
 const MIN_ATOMS = 12;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const slug = d => String(d).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\.[a-z.]+$/i, '').replace(/[^a-z0-9]+/gi, '').toLowerCase();
+// Canonical TDE identity: one company = one URL = one collection, regardless
+// of lens. Matches TDE's own server-side enforcement (canonicalEntityId in
+// TargetedDecomposition/src/server.js) and DRiX-Mail/DRiX-Leads' convention.
+// NOT 'partner_' + tld-stripped-slug — that was Rain's own invented scheme
+// and it fragmented research: it put every partner's atoms in a collection
+// no other app could find, and orphaned the atoms once its collection's
+// cache aged out (its own rendered pages survived because Rain stores its
+// own copy, but nothing else could see the original research).
+const canonicalDomain = d => {
+  const raw = String(d || '').trim();
+  try { return new URL(raw.includes('://') ? raw : `https://${raw}`).hostname.toLowerCase().replace(/^www\./, ''); }
+  catch { return raw.toLowerCase(); }
+};
 async function tget(p) { const r = await fetch(TDE + p, { headers: TH }); return { status: r.status, body: await r.json().catch(() => ({})) }; }
 async function tpost(p, b) { const r = await fetch(TDE + p, { method: 'POST', headers: TH, body: JSON.stringify(b) }); return { status: r.status, body: await r.json().catch(() => ({})) }; }
 
 // Ask TDE (recruit lens) for a partner's atoms. Cache-first; TDE scrapes on miss.
 async function tdeRecruitAtoms(domain, name) {
   if (!TDE || !TKEY) return { error: 'TDE not configured' };
-  const clean = String(domain).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '').toLowerCase();
-  const id = 'partner_' + slug(clean);
+  const clean = canonicalDomain(domain);
+  const id = clean;
   const url = 'https://' + clean;
 
   // 1. Cache check.
@@ -39,7 +51,7 @@ async function tdeRecruitAtoms(domain, name) {
   // 2. Miss -> have TDE research it (TDE does the scraping + recruit decomposition, then caches).
   if (atomCount < MIN_ATOMS) {
     const exists = await tget('/collections/' + id);
-    if (exists.status !== 200) await tpost('/collections', { id, name: name || clean, description: 'partner recruit lens', templateId: 'recruit', entity_role: 'partner' });
+    if (exists.status !== 200) await tpost('/collections', { id, url, name: name || clean, description: 'partner recruit lens', templateId: 'recruit', entity_role: 'partner' });
     await tpost('/ingest', { collectionId: id, type: 'web', input: url, opts: { title: name || clean } });
     const t0 = Date.now();
     while (Date.now() - t0 < 240000) {
